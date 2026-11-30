@@ -227,12 +227,13 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
       <style>{`
         .lab-report-no-scroll::-webkit-scrollbar { display: none; }
         @page {
-          size: A5 portrait;
+          size: ${viewMode === 'results' ? 'A5 portrait' : 'A5'};
           margin: 0;
         }
         @media print {
           html, body, #root, .app-shell, .main-area, .content-wrap {
-            width: 148mm !important;
+            width: 100% !important;
+            max-width: 100% !important;
             height: auto !important;
             min-height: 0 !important;
             max-height: none !important;
@@ -250,49 +251,85 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
             max-height: none !important;
             height: auto !important;
             width: 100% !important;
+            max-width: 100% !important;
             padding: 0 !important;
             margin: 0 !important;
             background: transparent !important;
           }
           .lab-a5-print {
-            width: 148mm !important;
-            max-width: 148mm !important;
+            width: 100% !important;
+            max-width: 100% !important;
             box-sizing: border-box !important;
-            padding: ${viewMode === 'results' ? '54mm 8mm 18mm 8mm' : '8mm 8mm 10mm 8mm'} !important;
+            padding: ${viewMode === 'results' ? '46mm 6mm 14mm 6mm' : '6mm 7mm 6mm 7mm'} !important;
             margin: 0 !important;
             background: transparent !important;
-            font-size: 9.5px !important;
-            line-height: 1.3 !important;
+            font-size: ${viewMode === 'results' ? '11px' : '10px'} !important;
+            line-height: ${viewMode === 'results' ? '1.35' : '1.25'} !important;
           }
           .lab-a5-print h1 {
             font-size: 14px !important;
           }
+          .lab-a5-print .lab-a5-bill-header {
+            border-bottom: 1px solid #94a3b8 !important;
+            padding-bottom: 5px !important;
+            margin-bottom: 6px !important;
+          }
+          .lab-a5-print .lab-a5-demo {
+            border: none !important;
+            background: transparent !important;
+            padding: 2px 0 6px 0 !important;
+            margin-bottom: 6px !important;
+            gap: 4px 10px !important;
+            font-size: ${viewMode === 'results' ? '11px' : '10px'} !important;
+          }
+          .lab-a5-print .lab-a5-banner {
+            border: none !important;
+            border-left: none !important;
+            background: transparent !important;
+            padding: 2px 0 !important;
+            margin-bottom: 4px !important;
+            font-size: 11px !important;
+          }
+          .lab-a5-print .lab-a5-normal-box,
+          .lab-a5-print .lab-a5-billing-box {
+            border: none !important;
+            background: transparent !important;
+            padding: 2px 0 !important;
+            margin-bottom: 6px !important;
+            font-size: 10px !important;
+          }
+          .lab-a5-print .lab-a5-billing-box > div {
+            border: none !important;
+          }
           .lab-a5-print table {
             width: 100% !important;
             min-width: 0 !important;
-            font-size: 9px !important;
+            border: none !important;
+            background: transparent !important;
+            font-size: ${viewMode === 'results' ? '10.5px' : '9.5px'} !important;
             margin-bottom: 6px !important;
+          }
+          .lab-a5-print table tr {
+            border: none !important;
+            background: transparent !important;
+          }
+          .lab-a5-print table thead tr {
+            border-bottom: 1px solid #94a3b8 !important;
+            background: transparent !important;
           }
           .lab-a5-print th,
           .lab-a5-print td {
-            padding: 4px 5px !important;
-            font-size: 9px !important;
-          }
-          .lab-a5-print .lab-a5-demo {
-            padding: 6px 8px !important;
-            margin-bottom: 8px !important;
-            gap: 4px 8px !important;
-            font-size: 9.5px !important;
-          }
-          .lab-a5-print .lab-a5-banner {
-            padding: 4px 8px !important;
-            font-size: 9.5px !important;
-            margin-bottom: 5px !important;
+            padding: ${viewMode === 'results' ? '5px 4px' : '3px 4px'} !important;
+            font-size: ${viewMode === 'results' ? '10.5px' : '9.5px'} !important;
           }
           .lab-a5-print .lab-a5-footer {
+            border-top: none !important;
             margin-top: 10px !important;
-            padding-top: 8px !important;
-            font-size: 8.5px !important;
+            padding-top: 6px !important;
+            font-size: 9.5px !important;
+          }
+          .lab-a5-print .lab-a5-footer img {
+            height: 28px !important;
           }
         }
       `}</style>
@@ -380,7 +417,7 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
           <div style={{ position: 'relative', zIndex: 1 }}>
             {/* Header with Logo on Left Side (Billing View Only - Removed on Lab Results for Pre-Printed Letterhead Paper) */}
             {viewMode === 'billing' && (
-            <div style={{ borderBottom: '2px solid #0f2d55', paddingBottom: '12px', marginBottom: '16px' }}>
+            <div className="lab-a5-bill-header" style={{ borderBottom: '2px solid #0f2d55', paddingBottom: '12px', marginBottom: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '6px' }}>
                 {/* Hospital Logo Emblem on Left */}
                 {branding?.logo ? (
@@ -459,7 +496,7 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
 
             {/* Additional External Lab Normal / Reference Values (Results View Only) */}
             {viewMode === 'results' && test.normalValues && (
-              <div style={{ border: '1px solid #cbd5e1', borderRadius: '6px', padding: '10px 12px', background: '#f8fafc', marginBottom: '16px', fontSize: '11px', color: '#334155', whiteSpace: 'pre-line' }}>
+              <div className="lab-a5-normal-box" style={{ border: '1px solid #cbd5e1', borderRadius: '6px', padding: '10px 12px', background: '#f8fafc', marginBottom: '16px', fontSize: '11px', color: '#334155', whiteSpace: 'pre-line' }}>
                 <strong style={{ color: '#0f2d55', display: 'block', marginBottom: '4px' }}>Normal / Reference Values:</strong>
                 {test.normalValues}
               </div>
@@ -467,7 +504,7 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
 
             {/* Official Billing & Payment Summary (Billing View Only) */}
             {viewMode === 'billing' && (
-            <div style={{ border: '1px solid #cbd5e1', borderRadius: '6px', padding: '10px 14px', background: '#f8fafc', marginBottom: '16px', fontSize: '11px' }}>
+            <div className="lab-a5-billing-box" style={{ border: '1px solid #cbd5e1', borderRadius: '6px', padding: '10px 14px', background: '#f8fafc', marginBottom: '16px', fontSize: '11px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '6px', marginBottom: '8px' }}>
                 <span style={{ fontWeight: '800', color: '#0f2d55', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                   💳 Official Billing &amp; Payment Summary
