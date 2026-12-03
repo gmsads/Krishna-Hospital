@@ -85,7 +85,7 @@ export function CreateOPRecordForm({
       .then((data) => {
         if (data.success && Array.isArray(data.data) && data.data.length > 0) {
           setAvailableDoctors(data.data);
-          setDoctor((curr) => (!curr || curr === 'Dr. Meera Nair' || !data.data.some((d) => d.name === curr) ? data.data[0].name : curr));
+          setDoctor((curr) => (curr === 'Self' ? curr : (!curr || curr === 'Dr. Meera Nair' || !data.data.some((d) => d.name === curr) ? data.data[0].name : curr)));
           if (data.data[0].department) {
             setDepartment((curr) => (!curr || curr === 'General medicine' ? data.data[0].department : curr));
           }
@@ -100,13 +100,13 @@ export function CreateOPRecordForm({
             .then((allData) => {
               if (allData.success && Array.isArray(allData.data) && allData.data.length > 0) {
                 setAvailableDoctors(allData.data);
-                setDoctor((curr) => (!curr || curr === 'Dr. Meera Nair' || !allData.data.some((d) => d.name === curr) ? allData.data[0].name : curr));
+                setDoctor((curr) => (curr === 'Self' ? curr : (!curr || curr === 'Dr. Meera Nair' || !allData.data.some((d) => d.name === curr) ? allData.data[0].name : curr)));
                 if (allData.data[0].department) {
                   setDepartment((curr) => (!curr || curr === 'General medicine' ? allData.data[0].department : curr));
                 }
               } else if (Array.isArray(doctorsList) && doctorsList.length > 0) {
                 setAvailableDoctors(doctorsList);
-                setDoctor((curr) => (!curr || curr === 'Dr. Meera Nair' || !doctorsList.some((d) => d.name === curr) ? doctorsList[0].name : curr));
+                setDoctor((curr) => (curr === 'Self' ? curr : (!curr || curr === 'Dr. Meera Nair' || !doctorsList.some((d) => d.name === curr) ? doctorsList[0].name : curr)));
               }
             })
             .catch(() => {
@@ -140,6 +140,7 @@ export function CreateOPRecordForm({
 
   // Keep doctor in sync with availableDoctors from database
   React.useEffect(() => {
+    if (recordType === 'Treatment' && doctor === 'Self') return;
     if (availableDoctors.length > 0) {
       if (!doctor || doctor === 'Dr. Meera Nair' || !availableDoctors.some((d) => d.name === doctor)) {
         setDoctor(availableDoctors[0].name);
@@ -655,7 +656,14 @@ export function CreateOPRecordForm({
                 <span style={{ color: '#0284c7', fontSize: '11px', fontWeight: '800' }}>Record Type (Form Type) *</span>
                 <select
                   value={recordType}
-                  onChange={(e) => setRecordType(e.target.value)}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setRecordType(nextType);
+                    if (nextType !== 'Treatment' && doctor === 'Self') {
+                      const allDocs = availableDoctors.length > 0 ? availableDoctors : doctorsList;
+                      setDoctor(allDocs[0]?.name || '');
+                    }
+                  }}
                   style={{ padding: '9px 10px', border: '1px solid #0284c7', borderRadius: '7px', background: '#f0f9ff', fontWeight: '800', color: '#0284c7', fontSize: '12px', cursor: 'pointer', width: '100%', boxSizing: 'border-box' }}
                 >
                   <option value="OP">🔵 OP (Outpatient)</option>
@@ -952,6 +960,9 @@ export function CreateOPRecordForm({
                 }}
                 style={{ padding: '8px 6px', border: '1px solid #b8d5f7', borderRadius: '6px', background: '#fff', fontWeight: '700', color: '#1769d7', fontSize: '11px', width: '100%', boxSizing: 'border-box' }}
               >
+                {recordType === 'Treatment' && (
+                  <option value="Self">Self (No Doctor Assigned)</option>
+                )}
                 {(() => {
                   const targetBranch = effectiveBranch === 'All' ? selectedBranch : effectiveBranch;
                   const normalizeStr = (str) => (str || '').toLowerCase().replace(/\s+/g, ' ').trim();

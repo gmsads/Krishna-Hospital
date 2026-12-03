@@ -729,7 +729,15 @@ export function OPRecordsPage({
                     <td>
                       <strong>{record.patient}</strong>
                     </td>
-                    <td>{record.doctor}</td>
+                    <td>
+                      {record.doctor === 'Self' ? (
+                        <span style={{ fontSize: '11px', fontWeight: '700', color: '#059669', background: '#ecfdf5', border: '1px solid #a7f3d0', padding: '2px 8px', borderRadius: '12px', whiteSpace: 'nowrap' }}>
+                          Self
+                        </span>
+                      ) : (
+                        record.doctor
+                      )}
+                    </td>
                     <td>
                       {(record.reference || record.referralDoctor) ? (
                         <span style={{ fontSize: '11px', fontWeight: '700', color: '#7e22ce', background: '#faf5ff', border: '1px solid #e9d5ff', padding: '2px 8px', borderRadius: '12px', whiteSpace: 'nowrap' }}>
