@@ -263,7 +263,7 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
             padding: ${viewMode === 'results' ? '46mm 6mm 14mm 6mm' : '6mm 7mm 6mm 7mm'} !important;
             margin: 0 !important;
             background: transparent !important;
-            font-size: ${viewMode === 'results' ? '11px' : '10px'} !important;
+            font-size: ${viewMode === 'results' ? '12.5px' : '10px'} !important;
             line-height: ${viewMode === 'results' ? '1.35' : '1.25'} !important;
           }
           .lab-a5-print h1 {
@@ -280,7 +280,7 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
             padding: 2px 0 6px 0 !important;
             margin-bottom: 6px !important;
             gap: 4px 10px !important;
-            font-size: ${viewMode === 'results' ? '11px' : '10px'} !important;
+            font-size: ${viewMode === 'results' ? '12.5px' : '10px'} !important;
           }
           .lab-a5-print .lab-a5-banner {
             border: none !important;
@@ -288,7 +288,7 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
             background: transparent !important;
             padding: 2px 0 !important;
             margin-bottom: 4px !important;
-            font-size: 11px !important;
+            font-size: 12.5px !important;
           }
           .lab-a5-print .lab-a5-normal-box,
           .lab-a5-print .lab-a5-billing-box {
@@ -296,7 +296,7 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
             background: transparent !important;
             padding: 2px 0 !important;
             margin-bottom: 6px !important;
-            font-size: 10px !important;
+            font-size: ${viewMode === 'results' ? '11.5px' : '10px'} !important;
           }
           .lab-a5-print .lab-a5-billing-box > div {
             border: none !important;
@@ -306,7 +306,7 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
             min-width: 0 !important;
             border: none !important;
             background: transparent !important;
-            font-size: ${viewMode === 'results' ? '10.5px' : '9.5px'} !important;
+            font-size: ${viewMode === 'results' ? '12px' : '9.5px'} !important;
             margin-bottom: 6px !important;
           }
           .lab-a5-print table tr {
@@ -320,13 +320,13 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
           .lab-a5-print th,
           .lab-a5-print td {
             padding: ${viewMode === 'results' ? '5px 4px' : '3px 4px'} !important;
-            font-size: ${viewMode === 'results' ? '10.5px' : '9.5px'} !important;
+            font-size: ${viewMode === 'results' ? '12px' : '9.5px'} !important;
           }
           .lab-a5-print .lab-a5-footer {
             border-top: none !important;
             margin-top: 10px !important;
             padding-top: 6px !important;
-            font-size: 9.5px !important;
+            font-size: ${viewMode === 'results' ? '11px' : '9.5px'} !important;
           }
           .lab-a5-print .lab-a5-footer img {
             height: 28px !important;

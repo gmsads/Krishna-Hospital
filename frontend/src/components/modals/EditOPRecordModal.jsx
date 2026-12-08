@@ -452,7 +452,7 @@ export function EditOPRecordModal({ record, onClose, onSave, onNotify }) {
                     required
                     style={{ padding: '8px 10px', fontSize: '12px', border: '1px solid #cbd5e1', borderRadius: '6px', width: '100%', boxSizing: 'border-box', background: '#fff', fontWeight: '700', color: '#0f172a' }}
                   >
-                    {(recordType === 'Treatment' || String(record?.recordType || '').toLowerCase().startsWith('treatment')) && (
+                    {(recordBaseType === 'Treatment' || String(record?.recordType || '').toLowerCase().startsWith('treatment')) && (
                       <option value="Self">Self (No Doctor Assigned)</option>
                     )}
                     {doctor && doctor !== 'Self' && !availableDoctors.some((d) => d.name === doctor) && (
