@@ -11,6 +11,7 @@ import { asyncHandler } from '../../utils/asyncHandler.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
 import { OPRecord } from '../op-records/op-record.model.js';
 import { Laboratory } from '../laboratory/laboratory.model.js';
+import { Setting } from '../settings/setting.model.js';
 import mongoose from 'mongoose';
 import {
   getNotificationSettings,
@@ -18,6 +19,7 @@ import {
   sendLabReportDocument,
   retryFailedMessage,
 } from './whatsapp.notification.service.js';
+import { generateLabReportPdfBuffer, generateOPReceiptPdfBuffer } from './whatsapp.pdf.service.js';
 import { WhatsAppOutboxJob } from './whatsapp.queue.js';
 
 const dedupStore = new MongoDedupStore();
@@ -964,4 +966,81 @@ export const getWhatsAppQueueStatus = asyncHandler(async (req, res) => {
     'WhatsApp queue and readiness status fetched',
     200
   );
+});
+
+const resolveBranchBranding = async (branchName = '') => {
+  try {
+    if (branchName && branchName !== 'All') {
+      const escaped = branchName.trim().replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+      const branchSetting = await Setting.findOne({ branchKey: new RegExp(`^${escaped}$`, 'i') }).lean();
+      if (branchSetting) return branchSetting;
+    }
+    return (await Setting.findOne({ branchKey: 'Global' }).lean()) || {};
+  } catch {
+    return {};
+  }
+};
+
+// 24. Direct Lab Report PDF Download
+export const downloadLabReportPdf = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  let labOrder = null;
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    labOrder = await Laboratory.findById(id).lean();
+  }
+  if (!labOrder) {
+    labOrder = await Laboratory.findOne({ labOrderNo: id }).lean();
+  }
+  if (!labOrder) {
+    return ApiResponse.error(res, 'Lab report not found', 404);
+  }
+
+  if (req.user?.role !== 'Super Admin' && req.user?.branch && labOrder.branch) {
+    const userBranch = String(req.user.branch).trim().toLowerCase();
+    const recBranch = String(labOrder.branch).trim().toLowerCase();
+    if (userBranch && recBranch && userBranch !== 'all' && userBranch !== recBranch) {
+      return ApiResponse.error(res, 'Access denied: cannot download lab reports from another branch', 403);
+    }
+  }
+
+  const branding = await resolveBranchBranding(labOrder.branch);
+  const pdfBuffer = await generateLabReportPdfBuffer(labOrder, branding);
+  const reportId = labOrder.labOrderNo || labOrder.id || String(labOrder._id || 'Report');
+  const filename = `Lab_Report_${String(reportId).replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  return res.status(200).send(pdfBuffer);
+});
+
+// 25. Direct OP / Hospital Receipt PDF Download
+export const downloadOPReceiptPdf = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  let opRecord = null;
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    opRecord = await OPRecord.findById(id).lean();
+  }
+  if (!opRecord) {
+    opRecord = await OPRecord.findOne({ regNo: id }).lean();
+  }
+  if (!opRecord) {
+    return ApiResponse.error(res, 'OP record not found', 404);
+  }
+
+  if (req.user?.role !== 'Super Admin' && req.user?.branch && opRecord.branch) {
+    const userBranch = String(req.user.branch).trim().toLowerCase();
+    const recBranch = String(opRecord.branch).trim().toLowerCase();
+    if (userBranch && recBranch && userBranch !== 'all' && userBranch !== recBranch) {
+      return ApiResponse.error(res, 'Access denied: cannot download OP receipts from another branch', 403);
+    }
+  }
+
+  const branding = await resolveBranchBranding(opRecord.branch);
+  const pdfBuffer = await generateOPReceiptPdfBuffer(opRecord, branding);
+  const regNo = opRecord.regNo || opRecord.id || String(opRecord._id || 'Receipt');
+  const filename = `OP_Receipt_${String(regNo).replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  return res.status(200).send(pdfBuffer);
 });

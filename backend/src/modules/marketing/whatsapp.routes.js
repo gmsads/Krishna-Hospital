@@ -24,6 +24,8 @@ import {
   getWhatsAppDeliveryLogs,
   retryWhatsAppLog,
   getWhatsAppQueueStatus,
+  downloadLabReportPdf,
+  downloadOPReceiptPdf,
 } from './whatsapp.controller.js';
 import { protect } from '../../middleware/auth.middleware.js';
 import { authorize } from '../../middleware/role.middleware.js';
@@ -95,6 +97,8 @@ router.get('/whatsapp/notification-settings', protect, authorize('Super Admin', 
 router.post('/whatsapp/notification-settings', protect, authorize('Super Admin', 'Admin'), saveWhatsAppNotificationSettings);
 router.post('/whatsapp/send-lab-report/:id', protect, authorize('Super Admin', 'Admin', 'Lab Assistant', 'Doctor', 'Front Desk'), whatsappRateLimit(40), sendLabReportWhatsApp);
 router.post('/whatsapp/send-op-receipt/:id', protect, authorize('Super Admin', 'Admin', 'Front Desk'), whatsappRateLimit(40), sendOPReceiptWhatsApp);
+router.get('/whatsapp/download-lab-report/:id', protect, authorize('Super Admin', 'Admin', 'Lab Assistant', 'Doctor', 'Front Desk'), downloadLabReportPdf);
+router.get('/whatsapp/download-op-receipt/:id', protect, authorize('Super Admin', 'Admin', 'Front Desk'), downloadOPReceiptPdf);
 router.get('/whatsapp/logs', protect, authorize('Super Admin', 'Admin', 'Front Desk', 'Lab Assistant'), getWhatsAppDeliveryLogs);
 router.post('/whatsapp/logs/:id/retry', protect, authorize('Super Admin', 'Admin', 'Front Desk', 'Lab Assistant'), whatsappRateLimit(30), retryWhatsAppLog);
 router.get('/whatsapp/queue-status', protect, authorize('Super Admin', 'Admin'), getWhatsAppQueueStatus);

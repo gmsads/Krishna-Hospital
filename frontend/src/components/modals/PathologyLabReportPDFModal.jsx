@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Printer, X, FileText, FlaskConical, Send } from 'lucide-react';
+import { Printer, X, FileText, FlaskConical, Send, Download } from 'lucide-react';
 
 export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }) {
   const [viewMode, setViewMode] = useState('results'); // 'results' | 'billing'
   const [sendingWa, setSendingWa] = useState(false);
   const [waStatusMsg, setWaStatusMsg] = useState('');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   if (!test) return null;
 
   const isReportApproved = ['result ready', 'completed', 'approved'].includes(
@@ -58,6 +59,45 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDownloadPdf = async () => {
+    const reportId = test.labOrderNo || test.id || test._id || 'Report';
+    if (viewMode === 'billing') {
+      const prevTitle = document.title;
+      document.title = `Lab_Billing_${String(reportId).replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+      window.print();
+      setTimeout(() => { document.title = prevTitle; }, 500);
+      return;
+    }
+
+    setDownloadingPdf(true);
+    try {
+      const targetId = test._id || test.labOrderNo || test.id;
+      const token = localStorage.getItem('kh_auth_token');
+      const res = await fetch(`/api/v1/whatsapp/download-lab-report/${encodeURIComponent(targetId)}`, {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || 'Failed to download PDF');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Lab_Report_${String(reportId).replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      onNotify && onNotify(`Download failed: ${err.message}`);
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   // Helper to extract and organize all tests with their parameter rows
@@ -513,6 +553,16 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
 
             <button className="primary-button" onClick={handlePrint} style={{ fontSize: '12px', padding: '6px 14px', gap: '6px' }}>
               <Printer size={15} /> Print {viewMode === 'billing' ? 'Billing' : 'Results'}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={downloadingPdf}
+              onClick={handleDownloadPdf}
+              style={{ fontSize: '12px', padding: '6px 12px', gap: '6px', opacity: downloadingPdf ? 0.7 : 1 }}
+              title="Download PDF"
+            >
+              <Download size={15} /> {downloadingPdf ? 'Downloading...' : 'Download'}
             </button>
             <button className="icon-button" onClick={onClose} aria-label="Close report modal">
               <X size={18} />

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { X, Printer, CheckCircle2, Building2, ShieldCheck, FileText, Send } from 'lucide-react';
+import { X, Printer, CheckCircle2, Building2, ShieldCheck, FileText, Send, Download } from 'lucide-react';
 import { waFetch } from '../../lib/whatsappApi';
 
 export function HospitalInvoiceModal({ isOpen, onClose, record, type = 'record', branding }) {
   const [sendingWa, setSendingWa] = useState(false);
   const [waStatus, setWaStatus] = useState('');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   if (!isOpen || !record) return null;
 
   const hospitalName = branding?.hospitalName || 'Krishna Hospitals';
@@ -164,6 +165,35 @@ export function HospitalInvoiceModal({ isOpen, onClose, record, type = 'record',
     window.print();
   };
 
+  const handleDownloadPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const targetId = record._id || record.regNo || record.labOrderNo || record.id;
+      const endpoint = isLab
+        ? `/api/v1/whatsapp/download-lab-report/${encodeURIComponent(targetId)}`
+        : `/api/v1/whatsapp/download-op-receipt/${encodeURIComponent(targetId)}`;
+      const res = await waFetch(endpoint, { method: 'GET' });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || 'Failed to download PDF');
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeId = String(record.regNo || record.labOrderNo || record.id || 'Receipt').replace(/[^a-zA-Z0-9_-]/g, '_');
+      a.download = isLab ? `Lab_Report_${safeId}.pdf` : `OP_Receipt_${safeId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setWaStatus(err.message || 'Download failed');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   const handleSendWhatsAppReceipt = async () => {
     const defaultPhone = String(record.phone || '').replace(/\D/g, '').slice(-10);
     const entered = window.prompt(
@@ -231,6 +261,16 @@ export function HospitalInvoiceModal({ isOpen, onClose, record, type = 'record',
               style={{ gap: '6px', background: '#15803d', borderColor: '#15803d', fontSize: '12px', padding: '6px 14px' }}
             >
               <Printer size={15} /> Print Invoice
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={downloadingPdf}
+              onClick={handleDownloadPdf}
+              style={{ gap: '6px', fontSize: '12px', padding: '6px 12px', opacity: downloadingPdf ? 0.7 : 1 }}
+              title="Download Receipt PDF"
+            >
+              <Download size={15} /> {downloadingPdf ? 'Downloading...' : 'Download'}
             </button>
             <button className="icon-button" onClick={onClose} aria-label="Close modal">
               <X size={18} />
