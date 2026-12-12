@@ -160,6 +160,7 @@ export function EnterLabResultForm({
   const [patientOpNumber, setPatientOpNumber] = useState(initialSelectedTest?.opNumber || '');
   const [patientName, setPatientName] = useState(initialSelectedTest?.patientName || initialSelectedTest?.patient || '');
   const [phone, setPhone] = useState(initialSelectedTest?.phone ? String(initialSelectedTest.phone).replace(/\D/g, '').slice(-10) : '');
+  const [whatsappConsent, setWhatsappConsent] = useState(initialSelectedTest?.whatsappConsent !== false);
   const [age, setAge] = useState(initialSelectedTest?.age || '');
   const [gender, setGender] = useState(initialSelectedTest?.gender || '');
   const [selectedBranch, setSelectedBranch] = useState(
@@ -916,6 +917,7 @@ export function EnterLabResultForm({
       patient: patientName.trim(),
       patientName: patientName.trim(),
       phone: phone.trim(),
+      whatsappConsent,
       age: age.trim(),
       gender: gender.trim(),
       area: area.trim(),
@@ -1098,6 +1100,15 @@ export function EnterLabResultForm({
                 required
                 style={{ padding: '9px 10px', border: '1px solid #dde7f1', borderRadius: '7px', background: '#fff', fontSize: '12px', width: '100%', boxSizing: 'border-box' }}
               />
+              <label style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '4px', fontSize: '10px', color: '#475569', cursor: 'pointer', fontWeight: '600' }}>
+                <input
+                  type="checkbox"
+                  checked={whatsappConsent}
+                  onChange={(e) => setWhatsappConsent(e.target.checked)}
+                  style={{ width: '12px', height: '12px', accentColor: '#16a34a' }}
+                />
+                WhatsApp notifications consent
+              </label>
             </div>
 
             <div className="field">

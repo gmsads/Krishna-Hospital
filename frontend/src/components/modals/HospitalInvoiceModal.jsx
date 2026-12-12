@@ -1,7 +1,10 @@
-import React from 'react';
-import { X, Printer, CheckCircle2, Building2, ShieldCheck, FileText } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Printer, CheckCircle2, Building2, ShieldCheck, FileText, Send } from 'lucide-react';
+import { waFetch } from '../../lib/whatsappApi';
 
 export function HospitalInvoiceModal({ isOpen, onClose, record, type = 'record', branding }) {
+  const [sendingWa, setSendingWa] = useState(false);
+  const [waStatus, setWaStatus] = useState('');
   if (!isOpen || !record) return null;
 
   const hospitalName = branding?.hospitalName || 'Krishna Hospitals';
@@ -161,6 +164,44 @@ export function HospitalInvoiceModal({ isOpen, onClose, record, type = 'record',
     window.print();
   };
 
+  const handleSendWhatsAppReceipt = async () => {
+    const defaultPhone = String(record.phone || '').replace(/\D/g, '').slice(-10);
+    const entered = window.prompt(
+      `Confirm 10-digit WhatsApp number to send ${isLab ? 'Lab Report' : 'OP Receipt'} for ${patientName}:`,
+      defaultPhone
+    );
+    if (entered === null) return;
+    const cleanPhone = entered.replace(/\D/g, '');
+    if (cleanPhone.length !== 10) {
+      setWaStatus('Invalid 10-digit phone');
+      return;
+    }
+
+    setSendingWa(true);
+    setWaStatus('');
+    try {
+      const targetId = record._id || record.regNo || record.labOrderNo || record.id;
+      const endpoint = isLab
+        ? `/api/v1/whatsapp/send-lab-report/${encodeURIComponent(targetId)}`
+        : `/api/v1/whatsapp/send-op-receipt/${encodeURIComponent(targetId)}`;
+      const res = await waFetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: cleanPhone, attachReceipt: true }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setWaStatus('✓ Sent');
+      } else {
+        setWaStatus(data.message || 'Send failed');
+      }
+    } catch (err) {
+      setWaStatus(err.message || 'Network error');
+    } finally {
+      setSendingWa(false);
+    }
+  };
+
   return (
     <div className="modal-overlay print-overlay" style={{ position: 'fixed', inset: 0, zIndex: 200, background: 'rgba(15, 45, 85, 0.55)', display: 'grid', placeItems: 'center', padding: '16px', overflowY: 'auto' }}>
       <div className="modal print-modal" style={{ background: '#ffffff', borderRadius: '12px', padding: '28px', maxWidth: '640px', width: '100%', boxShadow: '0 24px 48px rgba(15, 45, 85, 0.25)', border: '1px solid #cbd5e1' }}>
@@ -174,6 +215,16 @@ export function HospitalInvoiceModal({ isOpen, onClose, record, type = 'record',
             </h3>
           </div>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={sendingWa}
+              onClick={handleSendWhatsAppReceipt}
+              style={{ gap: '6px', background: '#16a34a', borderColor: '#15803d', fontSize: '12px', padding: '6px 12px', opacity: sendingWa ? 0.7 : 1 }}
+              title="Send Official Receipt PDF directly via WhatsApp"
+            >
+              <Send size={14} /> {sendingWa ? 'Sending...' : (waStatus || 'Send WhatsApp')}
+            </button>
             <button
               className="primary-button"
               onClick={handlePrint}

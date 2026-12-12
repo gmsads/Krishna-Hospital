@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { MessageSquare, Send, CheckCircle2, Phone, Key, Settings, ShieldCheck, Sparkles, Building2, Clock, CheckCheck, RefreshCw } from 'lucide-react';
+import { waFetch } from '../../lib/whatsappApi';
+import { WhatsAppAdminControlPanel } from '../common/WhatsAppAdminControlPanel';
 
 export function MarketingPage({ notify, effectiveBranch = 'All' }) {
   const [audience, setAudience] = useState('All OP Patients');
@@ -50,7 +52,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
   }, [effectiveBranch]);
 
   const fetchAIConfig = () => {
-    fetch('/api/v1/marketing/ai-config')
+    waFetch('/api/v1/marketing/ai-config')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.data) {
@@ -64,7 +66,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
   };
 
   const fetchChatLogs = () => {
-    fetch(`/api/v1/marketing/chat-history?branch=${encodeURIComponent(effectiveBranch)}`)
+    waFetch(`/api/v1/marketing/chat-history?branch=${encodeURIComponent(effectiveBranch)}`)
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.data)) {
@@ -78,7 +80,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
     if (e) e.preventDefault();
     setSavingAiConfig(true);
     try {
-      const res = await fetch('/api/v1/marketing/ai-config', {
+      const res = await waFetch('/api/v1/marketing/ai-config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -107,7 +109,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
     setTestingAi(true);
     setAiTestReply('');
     try {
-      const res = await fetch('/api/v1/marketing/ai-test', {
+      const res = await waFetch('/api/v1/marketing/ai-test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -130,7 +132,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
   };
 
   const fetchConfig = () => {
-    fetch('/api/v1/marketing/config')
+    waFetch('/api/v1/marketing/config')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.data) {
@@ -183,7 +185,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
   };
 
   const fetchTemplates = () => {
-    fetch('/api/v1/marketing/templates')
+    waFetch('/api/v1/marketing/templates')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.data) && data.data.length > 0) {
@@ -197,7 +199,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
   };
 
   const fetchAudienceStats = () => {
-    fetch(`/api/v1/marketing/stats?branch=${encodeURIComponent(effectiveBranch)}`)
+    waFetch(`/api/v1/marketing/stats?branch=${encodeURIComponent(effectiveBranch)}`)
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.data) {
@@ -208,7 +210,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
   };
 
   const fetchCampaignLogs = () => {
-    fetch(`/api/v1/marketing/campaigns?branch=${encodeURIComponent(effectiveBranch)}`)
+    waFetch(`/api/v1/marketing/campaigns?branch=${encodeURIComponent(effectiveBranch)}`)
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.data)) {
@@ -222,7 +224,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
     e.preventDefault();
     setSavingConfig(true);
     try {
-      const res = await fetch('/api/v1/marketing/config', {
+      const res = await waFetch('/api/v1/marketing/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -273,7 +275,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
 
     setSending(true);
     try {
-      const res = await fetch('/api/v1/marketing/broadcast', {
+      const res = await waFetch('/api/v1/marketing/broadcast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -598,7 +600,7 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
               onClick={() => {
                 const nextState = !isAiEnabled;
                 setIsAiEnabled(nextState);
-                fetch('/api/v1/marketing/ai-config', {
+                waFetch('/api/v1/marketing/ai-config', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ isAiEnabled: nextState }),
@@ -828,6 +830,8 @@ export function MarketingPage({ notify, effectiveBranch = 'All' }) {
           </table>
         </div>
       </section>
+
+      <WhatsAppAdminControlPanel notify={notify} />
     </>
   );
 }

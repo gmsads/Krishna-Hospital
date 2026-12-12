@@ -1,4 +1,5 @@
 import { OPRecord } from './op-record.model.js';
+import { enqueueWhatsAppJob } from '../marketing/whatsapp.queue.js';
 
 const buildBranchQuery = (branch) => {
   if (!branch || branch === 'All') return {};
@@ -79,6 +80,10 @@ export const createOPRecord = async (recordData) => runOpSerialized(async () => 
     dob: recordData.dob || '',
     address: recordData.address || '',
     phone: recordData.phone.trim(),
+    whatsappConsent: recordData.whatsappConsent === true,
+    whatsappConsentAt: recordData.whatsappConsent === true ? new Date() : null,
+    whatsappConsentSource: recordData.whatsappConsent === true ? (recordData.whatsappConsentSource || 'OP Registration Form') : '',
+    whatsappConsentBy: recordData.whatsappConsentBy || '',
     temp: recordData.temp || recordData.vitals?.temp || '98.6',
     weight: recordData.weight || recordData.vitals?.weight || '68',
     height: recordData.height || recordData.vitals?.height || '170',
@@ -107,6 +112,18 @@ export const createOPRecord = async (recordData) => runOpSerialized(async () => 
     branch: branchToUse,
     branchCode: branchCodeToUse,
   });
+
+  // Non-blocking persistent outbox enqueue ONLY after verified Paid commit + explicit consent
+  if (newRecord.whatsappConsent === true && String(newRecord.paymentStatus || '').toLowerCase() === 'paid') {
+    enqueueWhatsAppJob({
+      idempotencyKey: `op_reg_pay_${newRecord.regNo}`,
+      jobType: 'op_registration_payment',
+      module: 'op-records',
+      recordId: newRecord._id,
+      branch: newRecord.branch || '',
+      triggeredBy: 'Auto OP Registration & Payment',
+    }).catch(() => {});
+  }
 
   return newRecord;
 });
@@ -148,6 +165,14 @@ export const updateOPRecord = async (id, updateData) => {
     payload.regTime = t;
     payload.time = t;
   }
+  let prevRecord = null;
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    prevRecord = await OPRecord.findById(id).select('paymentStatus regNo whatsappConsent').lean();
+  }
+  if (!prevRecord) {
+    prevRecord = await OPRecord.findOne({ $or: [{ regNo: id }, { opNumber: id }] }).select('paymentStatus regNo whatsappConsent').lean();
+  }
+
   let record = null;
   if (mongoose.Types.ObjectId.isValid(id)) {
     record = await OPRecord.findByIdAndUpdate(id, payload, { new: true, runValidators: true });
@@ -155,6 +180,21 @@ export const updateOPRecord = async (id, updateData) => {
   if (!record) {
     record = await OPRecord.findOneAndUpdate({ $or: [{ regNo: id }, { opNumber: id }] }, payload, { new: true, runValidators: true });
   }
+
+  // Trigger payment confirmation when payment transitions to Paid after registration
+  const wasPaid = String(prevRecord?.paymentStatus || '').toLowerCase() === 'paid';
+  const isNowPaid = String(record?.paymentStatus || '').toLowerCase() === 'paid';
+  if (record && !wasPaid && isNowPaid && record.whatsappConsent === true) {
+    enqueueWhatsAppJob({
+      idempotencyKey: `op_pay_settled_${record.regNo}`,
+      jobType: 'op_payment_success',
+      module: 'op-records',
+      recordId: record._id,
+      branch: record.branch || '',
+      triggeredBy: 'Auto OP Payment Settlement',
+    }).catch(() => {});
+  }
+
   return record;
 };
 

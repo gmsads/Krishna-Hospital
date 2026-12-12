@@ -1,5 +1,6 @@
 import { WHATSAPP_CONFIG } from '../../config/whatsapp.config.js';
 import { WhatsAppConfig } from './marketing.model.js';
+import { v2 as cloudinary } from 'cloudinary';
 
 const NON_RETRYABLE_ERROR_CODES = new Set([
   132000, // Number of parameters does not match expected number of params
@@ -62,26 +63,45 @@ export class WhatsAppAdapter {
     const tokenToUse = request.accessToken || accessToken;
     const phoneIdToUse = request.phoneNumberId || phoneNumberId;
 
-    if (!tokenToUse || !phoneIdToUse) {
+    const isPinbot = String(process.env.WHATSAPP_PROVIDER || '').trim().toLowerCase() === 'pinbot' && Boolean(process.env.PINBOT_API_KEY);
+    if (!isPinbot && (!tokenToUse || !phoneIdToUse)) {
       return {
         success: false,
         error: 'Meta WhatsApp Cloud API credentials missing. Please configure Access Token & Phone Number ID in Marketing Settings.',
         retryable: false,
       };
     }
+    if (isPinbot && !phoneIdToUse) {
+      return {
+        success: false,
+        error: 'WHATSAPP_PHONE_NUMBER_ID is required for Pinbot WhatsApp sending.',
+        retryable: false,
+      };
+    }
 
     try {
       const payload = this.buildPayload(request, defaultTemplate);
-      const url = `${this.baseUrl}/${phoneIdToUse}/messages`;
+      const pinbotBase = (process.env.PINBOT_BASE_URL || 'https://partnersv1.pinbot.ai/v3').replace(/\/$/, '');
+      const url = isPinbot
+        ? `${pinbotBase}/${phoneIdToUse}/messages`
+        : `${this.baseUrl}/${phoneIdToUse}/messages`;
+      const authHeaders = isPinbot
+        ? { apikey: process.env.PINBOT_API_KEY.trim(), 'Content-Type': 'application/json' }
+        : { Authorization: `Bearer ${tokenToUse}`, 'Content-Type': 'application/json' };
 
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${tokenToUse}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), request.timeoutMs || 15000);
+      let response;
+      try {
+        response = await fetch(url, {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -128,7 +148,20 @@ export class WhatsAppAdapter {
           language: { code: request.templateLanguage || 'en' },
         };
         const components = [];
-        if (request.headerMediaUrl) {
+        if (request.headerDocument && (request.headerDocument.id || request.headerDocument.link)) {
+          const docParam = request.headerDocument.id
+            ? { id: request.headerDocument.id, filename: request.headerDocument.filename || 'document.pdf' }
+            : { link: request.headerDocument.link, filename: request.headerDocument.filename || 'document.pdf' };
+          components.push({
+            type: 'header',
+            parameters: [
+              {
+                type: 'document',
+                document: docParam,
+              },
+            ],
+          });
+        } else if (request.headerMediaUrl) {
           components.push({
             type: 'header',
             parameters: [
@@ -181,11 +214,13 @@ export class WhatsAppAdapter {
       case 'document':
       case 'audio':
       case 'video': {
-        if (!request.mediaUrl) throw new Error('mediaUrl is required for media messages');
+        if (!request.mediaId && !request.mediaUrl) {
+          throw new Error('mediaId or mediaUrl is required for media messages');
+        }
         message[request.messageType] = {
-          link: request.mediaUrl,
-          caption: request.mediaCaption,
-          filename: request.messageType === 'document' ? request.mediaFilename : undefined,
+          ...(request.mediaId ? { id: request.mediaId } : { link: request.mediaUrl }),
+          ...(request.mediaCaption ? { caption: request.mediaCaption } : {}),
+          ...(request.messageType === 'document' && request.mediaFilename ? { filename: request.mediaFilename } : {}),
         };
         break;
       }
@@ -245,6 +280,119 @@ export class WhatsAppAdapter {
     const buffer = Buffer.from(await fileResp.arrayBuffer());
     const mimeType = meta.mime_type || fileResp.headers.get('content-type') || 'application/octet-stream';
     return { buffer, mimeType };
+  }
+
+  async uploadMedia(buffer, mimeType = 'application/pdf', filename = 'document.pdf') {
+    const { accessToken, phoneNumberId } = await this.getDynamicCredentials();
+    const isPinbot = String(process.env.WHATSAPP_PROVIDER || '').trim().toLowerCase() === 'pinbot' && Boolean(process.env.PINBOT_API_KEY);
+    if (!isPinbot && (!accessToken || !phoneNumberId)) {
+      return { success: false, error: 'Meta WhatsApp Cloud API credentials missing' };
+    }
+    if (!buffer || !Buffer.isBuffer(buffer) || buffer.length === 0) {
+      return { success: false, error: 'Valid file buffer is required for media upload' };
+    }
+    const MAX_BYTES = 15 * 1024 * 1024; // 15 MB safety cap
+    if (buffer.length > MAX_BYTES) {
+      return { success: false, error: 'PDF file exceeds 15 MB WhatsApp upload limit' };
+    }
+
+    if (isPinbot) {
+      try {
+        cloudinary.config({
+          cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+          api_key: process.env.CLOUDINARY_API_KEY,
+          api_secret: process.env.CLOUDINARY_API_SECRET,
+          secure: true,
+        });
+        const dataUri = `data:${mimeType};base64,${buffer.toString('base64')}`;
+        const safePublicId = `${String(filename || 'document').replace(/[^a-zA-Z0-9_-]/g, '_')}_${Date.now()}.pdf`;
+        const cloudRes = await cloudinary.uploader.upload(dataUri, {
+          folder: 'krishna_hospital/whatsapp_docs',
+          resource_type: 'raw',
+          public_id: safePublicId,
+        });
+        if (!cloudRes?.public_id) {
+          return { success: false, error: 'Cloudinary PDF upload failed for Pinbot delivery' };
+        }
+        const expiringDownloadUrl = cloudinary.utils.private_download_url(cloudRes.public_id, '', {
+          resource_type: 'raw',
+          type: 'upload',
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+        });
+        return { success: true, mediaUrl: expiringDownloadUrl };
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : 'Cloudinary PDF upload error' };
+      }
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append('messaging_product', 'whatsapp');
+      formData.append('type', mimeType);
+      formData.append('file', new Blob([buffer], { type: mimeType }), filename);
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
+      let resp;
+      try {
+        resp = await fetch(`${this.baseUrl}/${phoneNumberId}/media`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${accessToken}` },
+          body: formData,
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.id) {
+        return {
+          success: false,
+          error: data.error?.message || `Media upload failed (HTTP ${resp.status})`,
+          errorCode: data.error?.code,
+        };
+      }
+      return { success: true, mediaId: data.id };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Media upload error' };
+    }
+  }
+
+  async testConnection() {
+    const { accessToken, phoneNumberId } = await this.getDynamicCredentials();
+    if (!accessToken || !phoneNumberId) {
+      return { success: false, error: 'Access Token or Phone Number ID not configured' };
+    }
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
+      let resp;
+      try {
+        resp = await fetch(
+          `${this.baseUrl}/${phoneNumberId}?fields=display_phone_number,verified_name,quality_rating`,
+          { headers: { Authorization: `Bearer ${accessToken}` }, signal: controller.signal }
+        );
+      } finally {
+        clearTimeout(timeoutId);
+      }
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        return {
+          success: false,
+          error: data.error?.message || `HTTP ${resp.status}`,
+          errorCode: data.error?.code,
+        };
+      }
+      return {
+        success: true,
+        displayPhoneNumber: data.display_phone_number || '',
+        verifiedName: data.verified_name || '',
+        qualityRating: data.quality_rating || '',
+      };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Connection test failed' };
+    }
   }
 
   validatePhoneNumber(phoneNumber) {

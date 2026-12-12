@@ -22,6 +22,24 @@ const laboratorySchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    whatsappConsent: {
+      type: Boolean,
+      default: false,
+    },
+    whatsappConsentAt: {
+      type: Date,
+      default: null,
+    },
+    whatsappConsentSource: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    whatsappConsentBy: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     age: {
       type: String,
       default: '',

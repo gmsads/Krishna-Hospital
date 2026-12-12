@@ -1,9 +1,60 @@
 import React, { useState } from 'react';
-import { Printer, X, FileText, FlaskConical } from 'lucide-react';
+import { Printer, X, FileText, FlaskConical, Send } from 'lucide-react';
 
 export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }) {
   const [viewMode, setViewMode] = useState('results'); // 'results' | 'billing'
+  const [sendingWa, setSendingWa] = useState(false);
+  const [waStatusMsg, setWaStatusMsg] = useState('');
   if (!test) return null;
+
+  const isReportApproved = ['result ready', 'completed', 'approved'].includes(
+    String(test.status || '').trim().toLowerCase()
+  );
+
+  const handleSendWhatsApp = async () => {
+    if (!isReportApproved) {
+      onNotify && onNotify('Only approved / Result ready lab reports can be shared on WhatsApp.');
+      return;
+    }
+    const defaultPhone = String(test.phone || '').replace(/\D/g, '').slice(-10);
+    const confirmedPhone = window.prompt(
+      `Confirm 10-digit patient WhatsApp number for ${test.patient || test.patientName || 'Patient'}:`,
+      defaultPhone
+    );
+    if (confirmedPhone === null) return;
+    const cleanPhone = confirmedPhone.replace(/\D/g, '');
+    if (cleanPhone.length !== 10) {
+      onNotify && onNotify('Please enter a valid 10-digit WhatsApp number.');
+      return;
+    }
+
+    setSendingWa(true);
+    setWaStatusMsg('');
+    try {
+      const targetId = test._id || test.labOrderNo || test.id;
+      const token = localStorage.getItem('kh_auth_token');
+      const res = await fetch(`/api/v1/whatsapp/send-lab-report/${encodeURIComponent(targetId)}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ phone: cleanPhone }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setWaStatusMsg('✓ Sent via WhatsApp');
+        onNotify && onNotify(`Lab report PDF sent to WhatsApp (+91 ${cleanPhone})`);
+      } else {
+        setWaStatusMsg('');
+        onNotify && onNotify(data.message || 'Failed to send lab report via WhatsApp');
+      }
+    } catch (err) {
+      onNotify && onNotify(`WhatsApp send failed: ${err.message}`);
+    } finally {
+      setSendingWa(false);
+    }
+  };
 
   const handlePrint = () => {
     window.print();
@@ -223,9 +274,67 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
   })();
 
   return (
-    <div className="modal-overlay print-overlay lab-report-no-scroll" style={{ position: 'fixed', inset: 0, zIndex: 120, background: 'rgba(15, 45, 85, 0.55)', display: 'grid', placeItems: 'center', padding: '16px', overflowY: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+    <div className="modal-overlay print-overlay lab-report-no-scroll lab-report-modal-overlay" style={{ position: 'fixed', inset: 0, zIndex: 120, background: 'rgba(15, 45, 85, 0.55)', display: 'grid', placeItems: 'center', padding: '16px', overflowY: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
       <style>{`
         .lab-report-no-scroll::-webkit-scrollbar { display: none; }
+        @media screen and (max-width: 640px) {
+          .lab-report-modal-overlay {
+            display: flex !important;
+            align-items: flex-start !important;
+            justify-content: center !important;
+            padding: 8px !important;
+            box-sizing: border-box !important;
+          }
+          .lab-report-modal-box {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            padding: 12px !important;
+            box-sizing: border-box !important;
+            overflow-x: hidden !important;
+          }
+          .lab-a5-print {
+            width: 100% !important;
+            max-width: 100% !important;
+            padding: 4px !important;
+            box-sizing: border-box !important;
+            overflow-x: hidden !important;
+          }
+          .lab-a5-print .lab-a5-demo {
+            grid-template-columns: 1fr !important;
+            gap: 6px !important;
+            padding: 10px !important;
+            font-size: 11px !important;
+          }
+          .lab-a5-print .lab-a5-banner {
+            flex-direction: column !important;
+            align-items: flex-start !important;
+            gap: 3px !important;
+            padding: 6px 8px !important;
+            font-size: 11px !important;
+          }
+          .lab-a5-print table {
+            min-width: 0 !important;
+            width: 100% !important;
+            table-layout: fixed !important;
+            font-size: 10px !important;
+          }
+          .lab-a5-print th,
+          .lab-a5-print td {
+            padding: 5px 4px !important;
+            font-size: 10px !important;
+            word-break: break-word !important;
+            overflow-wrap: anywhere !important;
+          }
+          .lab-a5-print .lab-a5-footer {
+            flex-direction: column !important;
+            align-items: flex-start !important;
+            gap: 10px !important;
+          }
+          .lab-a5-print .lab-a5-footer > div:last-child {
+            text-align: left !important;
+          }
+        }
         @page {
           size: ${viewMode === 'results' ? 'A5 portrait' : 'A5'};
           margin: 0;
@@ -333,7 +442,7 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
           }
         }
       `}</style>
-      <div className="modal print-modal lab-report-no-scroll" style={{ background: '#fff', borderRadius: '12px', padding: '28px', maxWidth: '720px', width: '100%', maxHeight: '92vh', overflowY: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none', boxShadow: '0 20px 40px rgba(16, 45, 85, 0.2)', border: '1px solid #cbd5e1', position: 'relative' }}>
+      <div className="modal print-modal lab-report-no-scroll lab-report-modal-box" style={{ background: '#fff', borderRadius: '12px', padding: '28px', maxWidth: '720px', width: '100%', maxHeight: '92vh', overflowY: 'auto', scrollbarWidth: 'none', msOverflowStyle: 'none', boxShadow: '0 20px 40px rgba(16, 45, 85, 0.2)', border: '1px solid #cbd5e1', position: 'relative' }}>
         
         {/* Action Header Controls (Hidden during print) */}
         <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid #e2e8f0', paddingBottom: '14px', marginBottom: '20px' }}>
@@ -380,6 +489,27 @@ export function PathologyLabReportPDFModal({ test, branding, onClose, onNotify }
                 💳 Billing
               </button>
             </div>
+
+            {viewMode === 'results' && (
+              <button
+                type="button"
+                className="primary-button"
+                disabled={sendingWa || !isReportApproved}
+                onClick={handleSendWhatsApp}
+                title={isReportApproved ? 'Send Approved Lab Report PDF directly via WhatsApp' : 'Report must be Result ready / Completed before sharing'}
+                style={{
+                  fontSize: '12px',
+                  padding: '6px 12px',
+                  gap: '6px',
+                  background: isReportApproved ? '#16a34a' : '#94a3b8',
+                  borderColor: isReportApproved ? '#15803d' : '#94a3b8',
+                  opacity: sendingWa ? 0.7 : 1,
+                  cursor: isReportApproved && !sendingWa ? 'pointer' : 'not-allowed',
+                }}
+              >
+                <Send size={14} /> {sendingWa ? 'Sending...' : (waStatusMsg || 'Send WhatsApp')}
+              </button>
+            )}
 
             <button className="primary-button" onClick={handlePrint} style={{ fontSize: '12px', padding: '6px 14px', gap: '6px' }}>
               <Printer size={15} /> Print {viewMode === 'billing' ? 'Billing' : 'Results'}

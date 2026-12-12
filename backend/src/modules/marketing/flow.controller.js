@@ -170,7 +170,7 @@ export const createMetaTemplate = asyncHandler(async (req, res) => {
   const cleanName = String(name).toLowerCase().replace(/[^a-z0-9_]/g, '_');
   const { accessToken } = await adapter.getDynamicCredentials();
   const dbConfig = await WhatsAppConfig.findOne({ isConfigured: true }).sort({ updatedAt: -1 });
-  const wabaId = dbConfig?.wabaId || process.env.WHATSAPP_WABA_ID || '1956272015332745';
+  const wabaId = dbConfig?.wabaId || process.env.WHATSAPP_WABA_ID || '';
 
   if (!accessToken || !wabaId) {
     return ApiResponse.error(res, 'Meta Cloud API credentials not configured in backend/.env', 400);
@@ -336,7 +336,7 @@ export const createMetaTemplate = asyncHandler(async (req, res) => {
 export const syncMetaTemplates = asyncHandler(async (req, res) => {
   const { accessToken } = await adapter.getDynamicCredentials();
   const dbConfig = await WhatsAppConfig.findOne({ isConfigured: true }).sort({ updatedAt: -1 });
-  const wabaId = dbConfig?.wabaId || process.env.WHATSAPP_WABA_ID || '1956272015332745';
+  const wabaId = dbConfig?.wabaId || process.env.WHATSAPP_WABA_ID || '';
 
   if (!accessToken || !wabaId) {
     const dbTemplates = await WhatsAppMetaTemplate.find().sort({ updatedAt: -1 });

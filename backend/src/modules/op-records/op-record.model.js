@@ -64,6 +64,24 @@ const opRecordSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    whatsappConsent: {
+      type: Boolean,
+      default: false,
+    },
+    whatsappConsentAt: {
+      type: Date,
+      default: null,
+    },
+    whatsappConsentSource: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    whatsappConsentBy: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     address: {
       type: String,
       default: '',

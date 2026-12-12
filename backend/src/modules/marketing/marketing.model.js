@@ -10,6 +10,25 @@ const whatsAppConfigSchema = new mongoose.Schema(
     reengagementTemplate: { type: String, default: '' },
     wabaId: { type: String, default: '' },
     isConfigured: { type: Boolean, default: false },
+    notificationSettings: {
+      enabled: { type: Boolean, default: false },
+      autoOpConfirmation: { type: Boolean, default: true },
+      autoOpAttachReceipt: { type: Boolean, default: false },
+      autoLabBooking: { type: Boolean, default: false },
+      autoLabReportReady: { type: Boolean, default: false },
+      defaultLanguage: { type: String, default: 'en_US' },
+      testMode: {
+        enabled: { type: Boolean, default: false },
+        allowedTestNumbers: [{ type: String }],
+      },
+      templates: {
+        opConfirmation: { type: String, default: '' },
+        paymentSuccess: { type: String, default: '' },
+        opReceiptPdf: { type: String, default: '' },
+        labReportReady: { type: String, default: '' },
+        labReportPdf: { type: String, default: '' },
+      },
+    },
   },
   { timestamps: true }
 );

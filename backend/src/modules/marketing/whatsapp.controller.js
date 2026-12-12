@@ -10,6 +10,15 @@ import { generateHospitalAIReply } from './whatsapp.ai.js';
 import { asyncHandler } from '../../utils/asyncHandler.js';
 import { ApiResponse } from '../../utils/apiResponse.js';
 import { OPRecord } from '../op-records/op-record.model.js';
+import { Laboratory } from '../laboratory/laboratory.model.js';
+import mongoose from 'mongoose';
+import {
+  getNotificationSettings,
+  sendOPRegistrationConfirmation,
+  sendLabReportDocument,
+  retryFailedMessage,
+} from './whatsapp.notification.service.js';
+import { WhatsAppOutboxJob } from './whatsapp.queue.js';
 
 const dedupStore = new MongoDedupStore();
 const adapter = new WhatsAppAdapter();
@@ -78,6 +87,8 @@ export const makeReceiverHandler = async (req, res) => {
     if (!ok) {
       return res.status(401).json({ error: 'Invalid Meta WhatsApp webhook signature' });
     }
+  } else if (process.env.NODE_ENV === 'production') {
+    return res.status(401).json({ error: 'Webhook signature verification secret (WHATSAPP_APP_SECRET) is not configured' });
   }
 
   const payload = req.body;
@@ -292,7 +303,7 @@ export const broadcastCampaign = asyncHandler(async (req, res) => {
           await dbConfig.save().catch(() => {});
         }
       }
-      wabaId = wabaId || process.env.WHATSAPP_WABA_ID || '1956272015332745';
+      wabaId = wabaId || process.env.WHATSAPP_WABA_ID || '';
 
       if (accessToken && wabaId) {
         const url = `https://graph.facebook.com/v22.0/${wabaId}/message_templates?limit=100`;
@@ -771,4 +782,186 @@ export const sendManualReply = asyncHandler(async (req, res) => {
   });
 
   return ApiResponse.success(res, chatLog, 'Manual WhatsApp message sent successfully', 200);
+});
+
+// 17. Test Meta WhatsApp Cloud API Connection (Read-only — sends no messages)
+export const testWhatsAppConnection = asyncHandler(async (req, res) => {
+  const result = await adapter.testConnection();
+  if (!result.success) {
+    return ApiResponse.error(res, result.error || 'WhatsApp connection check failed', 400);
+  }
+  return ApiResponse.success(res, result, 'WhatsApp Cloud API connection verified', 200);
+});
+
+// 18. Get / Save Transactional Notification Settings
+export const getWhatsAppNotificationSettings = asyncHandler(async (req, res) => {
+  const settings = await getNotificationSettings();
+  return ApiResponse.success(res, settings, 'WhatsApp notification settings fetched', 200);
+});
+
+export const saveWhatsAppNotificationSettings = asyncHandler(async (req, res) => {
+  const incoming = req.body || {};
+  let dbConfig = await WhatsAppConfig.findOne({}).sort({ updatedAt: -1 });
+  if (!dbConfig) dbConfig = new WhatsAppConfig();
+
+  dbConfig.notificationSettings = {
+    ...(dbConfig.notificationSettings?.toObject ? dbConfig.notificationSettings.toObject() : (dbConfig.notificationSettings || {})),
+    ...incoming,
+    templates: {
+      ...(dbConfig.notificationSettings?.templates || {}),
+      ...(incoming.templates || {}),
+    },
+  };
+  await dbConfig.save();
+  return ApiResponse.success(res, dbConfig.notificationSettings, 'WhatsApp notification settings saved', 200);
+});
+
+// 19. Direct Approved Lab Report PDF Share via WhatsApp
+export const sendLabReportWhatsApp = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { phone } = req.body || {};
+
+  let labOrder = null;
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    labOrder = await Laboratory.findById(id).lean();
+  }
+  if (!labOrder) {
+    labOrder = await Laboratory.findOne({ $or: [{ labOrderNo: id }, { opNumber: id }] }).lean();
+  }
+  if (!labOrder) {
+    return ApiResponse.error(res, 'Lab report not found', 404);
+  }
+
+  // Enforce branch-level access control for non-Super Admin users
+  if (req.user?.role !== 'Super Admin' && req.user?.branch && labOrder.branch) {
+    const userBranch = String(req.user.branch).trim().toLowerCase();
+    const recBranch = String(labOrder.branch).trim().toLowerCase();
+    if (userBranch && recBranch && userBranch !== 'all' && userBranch !== recBranch) {
+      return ApiResponse.error(res, 'Access denied: cannot share lab reports from another branch', 403);
+    }
+  }
+
+  // Reject group IDs and prevent non-admin arbitrary recipient override on confidential reports
+  if (phone && /@g\.us|group/i.test(String(phone))) {
+    return ApiResponse.error(res, 'Confidential lab reports cannot be sent to WhatsApp groups', 400);
+  }
+  const registeredDigits = String(labOrder.phone || '').replace(/\D/g, '').slice(-10);
+  const requestedDigits = String(phone || '').replace(/\D/g, '').slice(-10);
+  const isPrivileged = ['Super Admin', 'Admin'].includes(req.user?.role);
+  if (registeredDigits && requestedDigits && registeredDigits !== requestedDigits && !isPrivileged) {
+    return ApiResponse.error(res, 'Recipient number must match the registered patient phone number', 403);
+  }
+
+  const triggeredBy = req.user?.full_name || req.user?.email || 'Lab Staff';
+  const result = await sendLabReportDocument(labOrder, {
+    triggeredBy,
+    recipientPhone: phone || labOrder.phone,
+    manualStaffConfirmed: true,
+  });
+
+  if (!result.success) {
+    return ApiResponse.error(res, result.error || 'Failed to send lab report via WhatsApp', 400);
+  }
+  return ApiResponse.success(res, result, 'Lab report PDF sent via WhatsApp successfully', 200);
+});
+
+// 20. Direct OP / Hospital Receipt Share via WhatsApp
+export const sendOPReceiptWhatsApp = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const { phone, attachReceipt = true } = req.body || {};
+
+  let opRecord = null;
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    opRecord = await OPRecord.findById(id).lean();
+  }
+  if (!opRecord) {
+    opRecord = await OPRecord.findOne({ regNo: id }).lean();
+  }
+  if (!opRecord) {
+    return ApiResponse.error(res, 'OP record not found', 404);
+  }
+
+  // Enforce branch-level access control for non-Super Admin users
+  if (req.user?.role !== 'Super Admin' && req.user?.branch && opRecord.branch) {
+    const userBranch = String(req.user.branch).trim().toLowerCase();
+    const recBranch = String(opRecord.branch).trim().toLowerCase();
+    if (userBranch && recBranch && userBranch !== 'all' && userBranch !== recBranch) {
+      return ApiResponse.error(res, 'Access denied: cannot share OP receipts from another branch', 403);
+    }
+  }
+
+  const triggeredBy = req.user?.full_name || req.user?.email || 'Front Desk';
+  const result = await sendOPRegistrationConfirmation(opRecord, {
+    isAuto: false,
+    triggeredBy,
+    recipientPhone: phone || opRecord.phone,
+    attachReceipt: Boolean(attachReceipt),
+  });
+
+  if (!result.success) {
+    return ApiResponse.error(res, result.error || 'Failed to send OP receipt via WhatsApp', 400);
+  }
+  return ApiResponse.success(res, result, 'OP receipt sent via WhatsApp successfully', 200);
+});
+
+// 21. Fetch Transactional WhatsApp Delivery Logs
+export const getWhatsAppDeliveryLogs = asyncHandler(async (req, res) => {
+  const { module: mod, transactionId, status, limit = 50 } = req.query;
+  const query = {};
+  if (mod) query.module = mod;
+  if (transactionId) query.transactionId = transactionId;
+  if (status) query.status = status;
+
+  const logs = await WhatsAppMessageLog.find(query)
+    .sort({ createdAt: -1 })
+    .limit(Math.min(Number(limit) || 50, 200))
+    .lean();
+
+  return ApiResponse.success(res, logs, 'WhatsApp delivery logs fetched', 200);
+});
+
+// 22. Retry a Failed Transactional WhatsApp Message
+export const retryWhatsAppLog = asyncHandler(async (req, res) => {
+  const triggeredBy = req.user?.full_name || req.user?.email || 'Staff';
+  const result = await retryFailedMessage(req.params.id, triggeredBy);
+  if (!result.success) {
+    return ApiResponse.error(res, result.error || 'Retry failed', 400);
+  }
+  return ApiResponse.success(res, result.log, 'WhatsApp message resent successfully', 200);
+});
+
+// 23. Queue Monitoring & Honest Production Readiness Check
+export const getWhatsAppQueueStatus = asyncHandler(async (req, res) => {
+  const [pending, processing, completed, failed, deadLetter] = await Promise.all([
+    WhatsAppOutboxJob.countDocuments({ status: 'pending' }),
+    WhatsAppOutboxJob.countDocuments({ status: 'processing' }),
+    WhatsAppOutboxJob.countDocuments({ status: 'completed' }),
+    WhatsAppOutboxJob.countDocuments({ status: 'failed' }),
+    WhatsAppOutboxJob.countDocuments({ status: 'dead_letter' }),
+  ]);
+
+  const hasAppSecret = Boolean(process.env.WHATSAPP_APP_SECRET);
+  const hasAppId = Boolean(process.env.WHATSAPP_APP_ID);
+  const hasVerifyToken = Boolean(process.env.WHATSAPP_VERIFY_TOKEN);
+  const hasAccessToken = Boolean(process.env.WHATSAPP_ACCESS_TOKEN);
+  const hasPhoneId = Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID);
+  const hasWabaId = Boolean(process.env.WHATSAPP_WABA_ID);
+
+  const readinessStatus =
+    !hasAccessToken || !hasPhoneId || !hasWabaId || !hasAppSecret || !hasVerifyToken
+      ? 'CONFIGURATION PENDING'
+      : 'LIVE TESTING PENDING';
+
+  return ApiResponse.success(
+    res,
+    {
+      queue: { pending, processing, completed, failed, deadLetter },
+      readiness: {
+        status: readinessStatus,
+        checks: { hasAccessToken, hasPhoneId, hasWabaId, hasAppSecret, hasAppId, hasVerifyToken },
+      },
+    },
+    'WhatsApp queue and readiness status fetched',
+    200
+  );
 });

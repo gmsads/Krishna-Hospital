@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { waFetch } from '../../lib/whatsappApi';
 import {
   MessageSquare,
   Search,
@@ -61,7 +62,7 @@ export function WhatsAppInboxPage({ notify, effectiveBranch = 'All' }) {
 
   const fetchThreads = () => {
     setLoadingThreads(true);
-    return fetch(`/api/v1/marketing/conversations?branch=${encodeURIComponent(effectiveBranch)}`)
+    return waFetch(`/api/v1/marketing/conversations?branch=${encodeURIComponent(effectiveBranch)}`)
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.data)) {
@@ -78,7 +79,7 @@ export function WhatsAppInboxPage({ notify, effectiveBranch = 'All' }) {
 
   const fetchMessages = (phone) => {
     setLoadingMessages(true);
-    return fetch(`/api/v1/marketing/conversations/${encodeURIComponent(phone)}`)
+    return waFetch(`/api/v1/marketing/conversations/${encodeURIComponent(phone)}`)
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.data)) {
@@ -111,7 +112,7 @@ export function WhatsAppInboxPage({ notify, effectiveBranch = 'All' }) {
     setReplyText('');
 
     try {
-      const res = await fetch('/api/v1/marketing/reply-manual', {
+      const res = await waFetch('/api/v1/marketing/reply-manual', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -140,7 +141,7 @@ export function WhatsAppInboxPage({ notify, effectiveBranch = 'All' }) {
   const handleToggleMode = async (phone, currentMode) => {
     const newMode = currentMode === 'human' ? 'ai' : 'human';
     try {
-      const res = await fetch('/api/v1/marketing/conversations/mode', {
+      const res = await waFetch('/api/v1/marketing/conversations/mode', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone, mode: newMode }),

@@ -139,6 +139,45 @@ export class WhatsAppWebhookProcessor {
   async handleStatus(status) {
     console.log(`[WhatsApp Status Update] ${status.id} → ${status.status} (recipient: ${status.recipient_id})`);
 
+    // Persist live Meta webhook status (sent / delivered / read / failed) with out-of-order protection
+    if (status?.id && status?.status) {
+      try {
+        const STATUS_RANK = { queued: 0, api_accepted: 1, sent: 2, delivered: 3, read: 4 };
+        const incomingStatus = String(status.status).toLowerCase();
+        const ts = status.timestamp ? new Date(Number(status.timestamp) * 1000) : new Date();
+
+        const existingLog = await WhatsAppMessageLog.findOne({ messageId: status.id });
+        if (existingLog) {
+          const currentRank = STATUS_RANK[existingLog.status] ?? -1;
+          const incomingRank = STATUS_RANK[incomingStatus] ?? -1;
+          const updateSet = {};
+
+          // Only advance forward in lifecycle (never downgrade read -> delivered or delivered -> sent)
+          if (incomingStatus === 'failed' && currentRank < STATUS_RANK.read) {
+            updateSet.status = 'failed';
+            updateSet.failedAt = ts;
+            const firstErr = Array.isArray(status.errors) ? status.errors[0] : null;
+            if (firstErr) {
+              updateSet.failureReason = firstErr.message || firstErr.title || 'Delivery failed';
+              updateSet.errorCode = String(firstErr.code || '');
+            }
+          } else if (incomingRank > currentRank) {
+            updateSet.status = incomingStatus;
+          }
+
+          if (incomingStatus === 'sent' && !existingLog.sentAt) updateSet.sentAt = ts;
+          if (incomingStatus === 'delivered' && !existingLog.deliveredAt) updateSet.deliveredAt = ts;
+          if (incomingStatus === 'read' && !existingLog.readAt) updateSet.readAt = ts;
+
+          if (Object.keys(updateSet).length > 0) {
+            await WhatsAppMessageLog.updateOne({ _id: existingLog._id }, { $set: updateSet });
+          }
+        }
+      } catch (err) {
+        console.warn('[WhatsApp Status DB Update Warning]', err.message);
+      }
+    }
+
     if (status.status === 'failed') {
       const windowExpired = status.errors?.some((e) => e.code === 131047);
       if (windowExpired && WHATSAPP_CONFIG.REENGAGEMENT_TEMPLATE) {

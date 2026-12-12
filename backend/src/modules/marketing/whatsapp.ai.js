@@ -67,10 +67,13 @@ export async function generateHospitalAIReply(patientPhone, patientName = 'Patie
   try {
     const hospitalContext = await getHospitalDatabaseContext();
 
-    // Fetch last 6 chat history messages for context memory
+    // Fetch last 6 chat-only messages (exclude confidential transactional/document notifications from OpenAI context)
     let conversationHistory = [];
     try {
-      const recentLogs = await WhatsAppMessageLog.find({ phone: patientPhone }).sort({ createdAt: -1 }).limit(6);
+      const recentLogs = await WhatsAppMessageLog.find({
+        phone: patientPhone,
+        $or: [{ category: 'chat' }, { category: { $exists: false } }],
+      }).sort({ createdAt: -1 }).limit(6);
       conversationHistory = recentLogs.reverse().map((log) => ({
         role: log.direction === 'inbound' ? 'user' : 'assistant',
         content: log.messageText,
@@ -87,7 +90,7 @@ export async function generateHospitalAIReply(patientPhone, patientName = 'Patie
       ...conversationHistory,
       {
         role: 'user',
-        content: `[Patient Name: ${patientName}, Phone: ${patientPhone}]: ${patientMessage}`,
+        content: `[Patient: ${patientName}]: ${patientMessage}`,
       },
     ];
 

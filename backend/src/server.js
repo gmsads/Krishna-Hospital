@@ -1,11 +1,14 @@
 import app from './app.js';
 import { config } from './config/env.js';
 import { connectDB } from './config/database.js';
+import { startWhatsAppQueueWorker } from './modules/marketing/whatsapp.queue.js';
+import { executeOutboxJob } from './modules/marketing/whatsapp.notification.service.js';
 
 const startServer = async () => {
   try {
     // Attempt database connection
     await connectDB();
+    startWhatsAppQueueWorker(executeOutboxJob, 15000);
   } catch (err) {
     console.warn(`[Server] Continuing HTTP server boot despite DB warning: ${err.message}`);
   }

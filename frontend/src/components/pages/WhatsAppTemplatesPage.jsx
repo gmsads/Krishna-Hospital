@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { waFetch } from '../../lib/whatsappApi';
 import {
   FileText,
   Plus,
@@ -46,7 +47,7 @@ export function WhatsAppTemplatesPage({ notify, effectiveBranch = 'All' }) {
 
   const fetchTemplates = () => {
     setLoading(true);
-    fetch('/api/v1/marketing/templates/sync')
+    waFetch('/api/v1/marketing/templates/sync')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.data)) {
@@ -96,7 +97,7 @@ export function WhatsAppTemplatesPage({ notify, effectiveBranch = 'All' }) {
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/v1/marketing/templates/create', {
+      const res = await waFetch('/api/v1/marketing/templates/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -47,6 +47,7 @@ export function CreateOPRecordForm({
   const [dob, setDob] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
+  const [whatsappConsent, setWhatsappConsent] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitLockRef = React.useRef(false);
   const [availableDoctors, setAvailableDoctors] = useState(doctorsList || []);
@@ -495,6 +496,7 @@ export function CreateOPRecordForm({
       dob,
       address: address.trim(),
       phone: phone.trim(),
+      whatsappConsent,
       bloodGroup,
       vitals: { temp, weight, height, bmi: calcBmi(), bloodGroup, bp, pr, spo2 },
       pr,
@@ -788,6 +790,15 @@ export function CreateOPRecordForm({
                   required
                   style={{ padding: '8px 10px', border: '1px solid #b8d5f7', borderRadius: '6px', background: '#f4f8fe', fontWeight: '700', color: '#1769d7', fontSize: '12px', width: '100%', boxSizing: 'border-box' }}
                 />
+                <label style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '4px', fontSize: '10px', color: '#475569', cursor: 'pointer', fontWeight: '600' }}>
+                  <input
+                    type="checkbox"
+                    checked={whatsappConsent}
+                    onChange={(e) => setWhatsappConsent(e.target.checked)}
+                    style={{ width: '12px', height: '12px', accentColor: '#16a34a' }}
+                  />
+                  WhatsApp notifications consent
+                </label>
               </div>
             </div>
 
